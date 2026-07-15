@@ -18,6 +18,48 @@ interface Pipe {
   topH: number; // height of top pipe (0..CANVAS_H-PIPE_GAP)
 }
 
+/* ── sound manager (Web Audio API, no files needed) ────────── */
+function createSounds() {
+  let audioCtx: AudioContext | null = null;
+
+  function getCtx() {
+    if (!audioCtx) audioCtx = new AudioContext();
+    return audioCtx;
+  }
+
+  function playTone(freq: number, duration: number, type: OscillatorType = "square", volume = 0.15) {
+    try {
+      const ctx = getCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + duration);
+    } catch {
+      // audio not available — silently skip
+    }
+  }
+
+  return {
+    jump: () => {
+      playTone(520, 0.1, "square", 0.1);
+      setTimeout(() => playTone(620, 0.08, "square", 0.08), 50);
+    },
+    score: () => playTone(880, 0.12, "sine", 0.12),
+    die: () => {
+      playTone(200, 0.3, "sawtooth", 0.12);
+      setTimeout(() => playTone(120, 0.4, "sawtooth", 0.1), 150);
+    },
+  };
+}
+
+type SoundFx = ReturnType<typeof createSounds>;
+
 /* ── poop bird drawing ──────────────────────────────────────── */
 function drawPoopBird(
   ctx: CanvasRenderingContext2D,
@@ -111,6 +153,7 @@ export default function FlappyPoop() {
   const [started, setStarted] = useState(false);
   const [dead, setDead] = useState(false);
 
+  const soundsRef = useRef<SoundFx | null>(null);
   const gameRef = useRef({
     birdY: CANVAS_H / 2,
     birdV: 0,
@@ -146,6 +189,7 @@ export default function FlappyPoop() {
       setStarted(true);
     }
     g.birdV = JUMP_VEL;
+    soundsRef.current?.jump();
   }, [resetGame]);
 
   useEffect(() => {
@@ -154,6 +198,8 @@ export default function FlappyPoop() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    soundsRef.current = createSounds();
+    const snd = soundsRef.current;
     const ctxNonNull = ctx;
     let rafId: number;
 
@@ -188,6 +234,7 @@ export default function FlappyPoop() {
             (p as any).scored = true;
             g.score++;
             setScore(g.score);
+            snd?.score();
             if (g.score > best) {
               const b = g.score;
               setBest(b);
@@ -198,6 +245,7 @@ export default function FlappyPoop() {
         /* ── collision ────────────────── */
         // ground / ceiling
         if (g.birdY > CANVAS_H - 20 || g.birdY < -10) {
+          if (!g.dead) snd?.die();
           g.dead = true;
           setDead(true);
         }
@@ -212,6 +260,7 @@ export default function FlappyPoop() {
             bx - br < p.x + PIPE_W
           ) {
             if (by - br < p.topH || by + br > p.topH + PIPE_GAP) {
+              if (!g.dead) snd?.die();
               g.dead = true;
               setDead(true);
             }
