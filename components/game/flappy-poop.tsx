@@ -9,8 +9,11 @@ const GRAVITY = 0.28;
 const JUMP_VEL = -5.8;
 const PIPE_W = 52;
 const PIPE_GAP = 170;
-const PIPE_SPEED = 1.8;
+const BASE_PIPE_SPEED = 1.8;
 const PIPE_SPAWN_INTERVAL = 120; // frames
+const SPEED_INCREASE_PER_SCORE = 0.06; // speed increases by this per point
+const MAX_EXTRA_SPEED = 3.0; // cap the speed bonus
+const BEST_SCORE_KEY = "flappy-poop-best";
 
 /* ── types ──────────────────────────────────────────────────── */
 interface Pipe {
@@ -164,6 +167,14 @@ export default function FlappyPoop() {
     dead: false,
   });
 
+  // Load best score from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(BEST_SCORE_KEY);
+      if (saved) setBest(parseInt(saved, 10) || 0);
+    } catch { /* localStorage not available */ }
+  }, []);
+
   const resetGame = useCallback(() => {
     const g = gameRef.current;
     g.birdY = CANVAS_H / 2;
@@ -206,6 +217,10 @@ export default function FlappyPoop() {
     function loop() {
       const g = gameRef.current;
 
+      /* ── compute current speed from score ── */
+      const extraSpeed = Math.min(g.score * SPEED_INCREASE_PER_SCORE, MAX_EXTRA_SPEED);
+      const currentSpeed = BASE_PIPE_SPEED + extraSpeed;
+
       /* ── update ──────────────────────── */
       if (g.started && !g.dead) {
         g.birdV += GRAVITY;
@@ -222,7 +237,7 @@ export default function FlappyPoop() {
 
         // move pipes
         for (let i = g.pipes.length - 1; i >= 0; i--) {
-          g.pipes[i].x -= PIPE_SPEED;
+          g.pipes[i].x -= currentSpeed;
           if (g.pipes[i].x + PIPE_W < 0) {
             g.pipes.splice(i, 1);
           }
@@ -235,9 +250,10 @@ export default function FlappyPoop() {
             g.score++;
             setScore(g.score);
             snd?.score();
-            if (g.score > best) {
+            if (g.score > (best || 0)) {
               const b = g.score;
               setBest(b);
+              try { localStorage.setItem(BEST_SCORE_KEY, String(b)); } catch {}
             }
           }
         }
@@ -245,112 +261,140 @@ export default function FlappyPoop() {
         /* ── collision ────────────────── */
         // ground / ceiling
         if (g.birdY > CANVAS_H - 20 || g.birdY < -10) {
-          if (!g.dead) snd?.die();
           g.dead = true;
           setDead(true);
+          snd?.die();
         }
 
-        // pipes
-        const bx = 40; // bird x (fixed)
+        // pipe collision
+        const bx = 60;
         const by = g.birdY;
-        const br = 14; // bird radius approx
+        const br = 14;
         for (const p of g.pipes) {
-          if (
-            bx + br > p.x &&
-            bx - br < p.x + PIPE_W
-          ) {
-            if (by - br < p.topH || by + br > p.topH + PIPE_GAP) {
-              if (!g.dead) snd?.die();
+          if (bx + br > p.x && bx - br < p.x + PIPE_W) {
+            const botY = p.topH + PIPE_GAP;
+            if (by - br < p.topH || by + br > botY) {
               g.dead = true;
               setDead(true);
+              snd?.die();
+              break;
             }
           }
         }
       }
 
-      /* ── draw ──────────────────────── */
+      /* ── draw ────────────────────────── */
       ctxNonNull.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
       // sky gradient
-      const sky = ctxNonNull.createLinearGradient(0, 0, 0, CANVAS_H);
-      sky.addColorStop(0, "#87ceeb");
-      sky.addColorStop(1, "#c8e6c9");
-      ctxNonNull.fillStyle = sky;
+      const skyGrad = ctxNonNull.createLinearGradient(0, 0, 0, CANVAS_H);
+      skyGrad.addColorStop(0, "#70c5ce");
+      skyGrad.addColorStop(1, "#b8e6f0");
+      ctxNonNull.fillStyle = skyGrad;
       ctxNonNull.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
       // clouds
-      ctxNonNull.fillStyle = "rgba(255,255,255,0.6)";
-      for (let i = 0; i < 3; i++) {
-        const cx = ((g.frame * 0.2 + i * 150) % (CANVAS_W + 80)) - 40;
-        const cy = 60 + i * 40;
-        ctxNonNull.beginPath();
-        ctxNonNull.ellipse(cx, cy, 30, 14, 0, 0, Math.PI * 2);
-        ctxNonNull.fill();
-        ctxNonNull.beginPath();
-        ctxNonNull.ellipse(cx + 20, cy - 4, 22, 12, 0, 0, Math.PI * 2);
-        ctxNonNull.fill();
-      }
+      ctxNonNull.fillStyle = "rgba(255,255,255,0.5)";
+      ctxNonNull.beginPath();
+      ctxNonNull.arc(80, 80, 30, 0, Math.PI * 2);
+      ctxNonNull.arc(110, 70, 25, 0, Math.PI * 2);
+      ctxNonNull.arc(50, 75, 22, 0, Math.PI * 2);
+      ctxNonNull.fill();
+      ctxNonNull.beginPath();
+      ctxNonNull.arc(300, 130, 25, 0, Math.PI * 2);
+      ctxNonNull.arc(330, 120, 20, 0, Math.PI * 2);
+      ctxNonNull.arc(280, 125, 18, 0, Math.PI * 2);
+      ctxNonNull.fill();
 
       // pipes
-      for (const p of g.pipes) {
-        drawPipe(ctxNonNull, p);
-      }
+      for (const p of g.pipes) drawPipe(ctxNonNull, p);
 
-      // bird — smooth rotation
-      const birdAngle = g.dead
-        ? Math.PI / 2
-        : Math.min(Math.max(g.birdV * 0.05, -0.4), 0.5);
-      drawPoopBird(ctxNonNull, 40, g.birdY, birdAngle);
+      // bird
+      const angle = Math.min(Math.max(g.birdV * 0.08, -0.5), 1.2);
+      drawPoopBird(ctxNonNull, 60, g.birdY, angle);
 
-      // score
+      // ground strip
+      ctxNonNull.fillStyle = "#5a3a1a";
+      ctxNonNull.fillRect(0, CANVAS_H - 20, CANVAS_W, 20);
+      ctxNonNull.fillStyle = "#7a5a2a";
+      ctxNonNull.fillRect(0, CANVAS_H - 18, CANVAS_W, 4);
+
+      // score display
       ctxNonNull.fillStyle = "#fff";
-      ctxNonNull.font = "bold 28px monospace";
+      ctxNonNull.font = "bold 36px 'Press Start 2P', monospace";
       ctxNonNull.textAlign = "center";
-      ctxNonNull.strokeStyle = "#000";
-      ctxNonNull.lineWidth = 3;
-      ctxNonNull.strokeText(String(g.score), CANVAS_W / 2, 50);
-      ctxNonNull.fillText(String(g.score), CANVAS_W / 2, 50);
+      ctxNonNull.shadowColor = "rgba(0,0,0,0.3)";
+      ctxNonNull.shadowBlur = 4;
+      ctxNonNull.fillText(String(g.score), CANVAS_W / 2, 60);
+      ctxNonNull.shadowBlur = 0;
 
-      // start / dead overlay
-      if (!g.started) {
-        ctxNonNull.fillStyle = "rgba(0,0,0,0.35)";
-        ctxNonNull.fillRect(0, 0, CANVAS_W, CANVAS_H);
-        ctxNonNull.fillStyle = "#fff";
-        ctxNonNull.font = "bold 18px monospace";
-        ctxNonNull.textAlign = "center";
-        ctxNonNull.strokeStyle = "#000";
-        ctxNonNull.lineWidth = 3;
-        ctxNonNull.strokeText("FLAPY POOP", CANVAS_W / 2, CANVAS_H / 2 - 40);
-        ctxNonNull.fillText("FLAPY POOP", CANVAS_W / 2, CANVAS_H / 2 - 40);
-        ctxNonNull.font = "14px monospace";
-        ctxNonNull.strokeText("tap / click to start", CANVAS_W / 2, CANVAS_H / 2 + 10);
-        ctxNonNull.fillText("tap / click to start", CANVAS_W / 2, CANVAS_H / 2 + 10);
+      // speed indicator (difficulty level)
+      if (g.started && !g.dead && extraSpeed > 0.1) {
+        ctxNonNull.fillStyle = "rgba(255,255,255,0.6)";
+        ctxNonNull.font = "10px 'Press Start 2P', monospace";
+        ctxNonNull.fillText(`SPD ${(BASE_PIPE_SPEED + extraSpeed).toFixed(1)}`, CANVAS_W / 2, 85);
       }
 
-      if (g.dead) {
-        ctxNonNull.fillStyle = "rgba(0,0,0,0.45)";
+      // start screen
+      if (!g.started && !g.dead) {
+        ctxNonNull.fillStyle = "rgba(0,0,0,0.4)";
         ctxNonNull.fillRect(0, 0, CANVAS_W, CANVAS_H);
         ctxNonNull.fillStyle = "#fff";
-        ctxNonNull.font = "bold 22px monospace";
+        ctxNonNull.font = "bold 20px 'Press Start 2P', monospace";
         ctxNonNull.textAlign = "center";
-        ctxNonNull.strokeStyle = "#000";
-        ctxNonNull.lineWidth = 3;
-        ctxNonNull.strokeText("💩 SPLAT!", CANVAS_W / 2, CANVAS_H / 2 - 30);
-        ctxNonNull.fillText("💩 SPLAT!", CANVAS_W / 2, CANVAS_H / 2 - 30);
-        ctxNonNull.font = "14px monospace";
-        ctxNonNull.strokeText("tap to retry", CANVAS_W / 2, CANVAS_H / 2 + 15);
-        ctxNonNull.fillText("tap to retry", CANVAS_W / 2, CANVAS_H / 2 + 15);
+        ctxNonNull.fillText("FLAPY POOP", CANVAS_W / 2, CANVAS_H / 2 - 50);
+        ctxNonNull.font = "12px 'Press Start 2P', monospace";
+        ctxNonNull.fillText("CLICK / TAP TO START", CANVAS_W / 2, CANVAS_H / 2 + 10);
+        ctxNonNull.font = "10px 'Press Start 2P', monospace";
+        ctxNonNull.fillStyle = "#ddd";
+        ctxNonNull.fillText("BEST: " + (best || 0), CANVAS_W / 2, CANVAS_H / 2 + 50);
+      }
+
+      // game over overlay
+      if (g.dead) {
+        ctxNonNull.fillStyle = "rgba(0,0,0,0.55)";
+        ctxNonNull.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        ctxNonNull.fillStyle = "#e74c3c";
+        ctxNonNull.font = "bold 24px 'Press Start 2P', monospace";
+        ctxNonNull.textAlign = "center";
+        ctxNonNull.fillText("POOP SPLAT", CANVAS_W / 2, CANVAS_H / 2 - 50);
+        ctxNonNull.fillStyle = "#fff";
+        ctxNonNull.font = "14px 'Press Start 2P', monospace";
+        ctxNonNull.fillText(`SCORE: ${g.score}`, CANVAS_W / 2, CANVAS_H / 2);
+        ctxNonNull.fillStyle = "#f1c40f";
+        ctxNonNull.fillText(`BEST: ${best || 0}`, CANVAS_W / 2, CANVAS_H / 2 + 35);
+        ctxNonNull.fillStyle = "#ccc";
+        ctxNonNull.font = "11px 'Press Start 2P', monospace";
+        ctxNonNull.fillText("CLICK / TAP TO RETRY", CANVAS_W / 2, CANVAS_H / 2 + 80);
       }
 
       rafId = requestAnimationFrame(loop);
     }
 
-    rafId = requestAnimationFrame(loop);
+    loop();
+
     return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [best]);
 
-  /* ── input handlers ──────────────────── */
-  const handleKey = useCallback(
+  /* ── event handlers ──────────────────── */
+  const handleClick = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      e.preventDefault();
+      jump();
+    },
+    [jump],
+  );
+
+  const handleTouch = useCallback(
+    (e: React.TouchEvent<HTMLCanvasElement>) => {
+      e.preventDefault();
+      jump();
+    },
+    [jump],
+  );
+
+  const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.code === "Space" || e.code === "ArrowUp") {
         e.preventDefault();
@@ -362,32 +406,27 @@ export default function FlappyPoop() {
 
   return (
     <div
-      className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-b from-[#1a3a1a] to-[#0d260d] select-none"
-      onKeyDown={handleKey}
+      className="flex min-h-screen items-center justify-center bg-gradient-to-b from-[#1a1a2e] to-[#16213e] select-none"
       tabIndex={0}
-      autoFocus
+      onKeyDown={handleKeyDown}
     >
-      {/* score board */}
-      <div className="mb-3 flex gap-6 font-mono text-sm text-[#c8a96e]">
-        <span>SCORE: {score}</span>
-        <span>BEST: {best}</span>
-      </div>
-
-      {/* canvas wrapper */}
-      <div className="rounded-xl border-2 border-[#8b6f3a] shadow-[0_0_30px_rgba(200,169,110,0.3)] overflow-hidden">
+      <div className="relative rounded-2xl shadow-2xl overflow-hidden border-4 border-[#4a2c1a]">
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
           height={CANVAS_H}
-          onClick={jump}
-          className="cursor-pointer block"
+          className="block cursor-pointer"
+          onClick={handleClick}
+          onTouchStart={handleTouch}
+          style={{ touchAction: "none" }}
         />
+        {/* decorative title bar */}
+        <div className="absolute top-0 left-0 right-0 h-8 bg-gradient-to-r from-[#4a2c1a]/80 to-[#3a2c1a]/80 flex items-center justify-center pointer-events-none">
+          <span className="text-[10px] text-[#d4a34a] font-['Press_Start_2P'] tracking-wider">
+            🐦 FLAPY POOP 🐦
+          </span>
+        </div>
       </div>
-
-      {/* instructions */}
-      <p className="mt-4 text-xs font-mono text-[#8b7a5a]">
-        SPACE / CLICK / TAP to flap
-      </p>
     </div>
   );
 }
