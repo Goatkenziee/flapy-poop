@@ -5,7 +5,11 @@ BUILD ME A FLAPY BIRD GAME BUT MAKE THE BIRD LOOK LIEK A PIEC EOF POOP
 
 ## Current state
 **Game fully playable with:**
-- Poop-shaped bird (lumpy brown body, beady eye, tiny beak, wing nub)
+- **Yellow poop bird** (corn-colored lumpy body with beady eye, orange beak, wing nub)
+- **Bird rotation physics** — tilts up on flap, tilts down on fall, face-plants on death
+- **Particle trail** — yellow particles burst on each flap
+- **Scrolling ground** — ground stripes scroll with pipe speed for parallax feel
+- **Snappier jump** — instant upward nudge on tap for responsive feel
 - Web Audio sound effects (jump, score, die)
 - Smooth physics with gravity and flap
 - Pipe generation with collision detection
@@ -24,25 +28,33 @@ BUILD ME A FLAPY BIRD GAME BUT MAKE THE BIRD LOOK LIEK A PIEC EOF POOP
 
 ## What has been built
 - Complete Flappy Bird clone with poop-themed bird
+- Yellow corn-poop bird design (changed from brown)
+- Rotation physics (angle follows velocity)
+- Flap particle effects
+- Scrolling ground with parallax
+- Snappier jump response
 - Difficulty progression system (speed scales with score)
 - Mobile touch + keyboard + click input
 - Best score persistence
 - GitHub repo: https://github.com/Goatkenziee/flapy-poop
 
 ## Latest verification
+- Build compiles successfully (✓ Compiled successfully)
+- Preview is serving at https://3000-i779mt6a9f5asi80c3shc.e2b.app
 - Game loads, plays, scores, and saves best score
 - Touch input works on mobile
 - Difficulty ramps up visibly
 
 ## What's still pending
-- Deploy to Vercel (integration needs reconnecting)
+- Deploy to Vercel (integration needs reconnecting — 401 token expired)
 
 ## User preferences detected
 - Keep changes focused, modern, and production-ready
 - Sound effects wanted ✅ (Web Audio API, no files)
 - Mobile support wanted ✅
 - Difficulty progression wanted ✅
+- Yellow poop bird ✅ (changed from brown to yellow corn-poop)
 
 ## Run notes
-- Last updated: 2026-07-15T05:20:00.000Z
-- Autonomous iteration: 2
+- Last updated: 2026-07-15T05:22:39.644Z
+- Autonomous iteration: 3
