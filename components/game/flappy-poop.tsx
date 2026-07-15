@@ -5,12 +5,12 @@ import { useEffect, useRef, useState, useCallback } from "react";
 /* ── constants ─────────────────────────────────────────────── */
 const CANVAS_W = 400;
 const CANVAS_H = 600;
-const GRAVITY = 0.45;
-const JUMP_VEL = -7.5;
+const GRAVITY = 0.28;
+const JUMP_VEL = -5.8;
 const PIPE_W = 52;
-const PIPE_GAP = 150;
-const PIPE_SPEED = 2.8;
-const PIPE_SPAWN_INTERVAL = 90; // frames
+const PIPE_GAP = 170;
+const PIPE_SPEED = 1.8;
+const PIPE_SPAWN_INTERVAL = 120; // frames
 
 /* ── types ──────────────────────────────────────────────────── */
 interface Pipe {
@@ -281,7 +281,7 @@ export default function FlappyPoop() {
       // clouds
       ctxNonNull.fillStyle = "rgba(255,255,255,0.6)";
       for (let i = 0; i < 3; i++) {
-        const cx = ((g.frame * 0.3 + i * 150) % (CANVAS_W + 80)) - 40;
+        const cx = ((g.frame * 0.2 + i * 150) % (CANVAS_W + 80)) - 40;
         const cy = 60 + i * 40;
         ctxNonNull.beginPath();
         ctxNonNull.ellipse(cx, cy, 30, 14, 0, 0, Math.PI * 2);
@@ -296,8 +296,10 @@ export default function FlappyPoop() {
         drawPipe(ctxNonNull, p);
       }
 
-      // bird
-      const birdAngle = Math.min(Math.max(g.birdV * 0.05, -0.4), 0.6);
+      // bird — smooth rotation
+      const birdAngle = g.dead
+        ? Math.PI / 2
+        : Math.min(Math.max(g.birdV * 0.05, -0.4), 0.5);
       drawPoopBird(ctxNonNull, 40, g.birdY, birdAngle);
 
       // score
